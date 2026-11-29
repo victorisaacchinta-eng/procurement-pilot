@@ -9,9 +9,13 @@ your frontend teammates can build against immediately.
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from typing import List
 
 import memory
@@ -30,13 +34,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    """FastAPI's default 422 echoes the rejected input, and a NaN or
+    Infinity cannot be written as JSON, so that response would turn into
+    a 500. When a non-finite number was rejected, leave the inputs out."""
+    errors = exc.errors()
+    if not any(e.get("type") == "finite_number" for e in errors):
+        return await request_validation_exception_handler(request, exc)
+    detail = [{k: v for k, v in e.items() if k != "input"} for e in errors]
+    return JSONResponse(status_code=422, content=jsonable_encoder({"detail": detail}))
+
+
 @app.on_event("startup")
 def startup():
     memory.init_db()
     if not memory.list_vendors():
         seed_data.seed()
 
-@app.get("/admin/seed")
+# POST, not GET: seed() wipes all vendors, orders, runs and inventory, and
+# a crawler, link preview or browser prefetch can fire a GET by accident.
+@app.post("/admin/seed")
 def admin_seed():
     seed_data.seed()
     return {"status": "seeded"}
@@ -134,7 +152,7 @@ def get_inventory():
 
 class SetInventoryRequest(BaseModel):
     item: str
-    quantity: float
+    quantity: float = Field(ge=0, allow_inf_nan=False)
     unit: str
 
 
