@@ -162,7 +162,7 @@ export async function setInventory(item: string, quantity: number, unit: string)
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ item, quantity, unit }),
   });
-  if (!res.ok) throw new Error("Failed to update inventory");
+  if (!res.ok) throw await apiError(res, "Failed to update inventory");
   return res.json();
 }
 

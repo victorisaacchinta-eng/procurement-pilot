@@ -159,9 +159,31 @@ class SetInventoryRequest(BaseModel):
 @app.post("/inventory/set")
 def set_inventory(req: SetInventoryRequest):
     """Manual/simulated inventory update. Digital inventory is the
-    system's source of truth for this demo."""
-    planning.set_inventory(req.item, req.quantity, req.unit)
-    return {"item": req.item, "quantity": req.quantity, "unit": req.unit}
+    system's source of truth for this demo.
+
+    The item is trimmed and matched case-insensitively to a stocked item,
+    so "Rice " updates the "rice" row the recipes read instead of adding
+    a row nothing reads. calculate_shortage subtracts stock from the
+    recipe quantity without converting units, so a stocked item keeps its
+    unit: 5000 "g" of rice would otherwise count as 5000 kg and the agent
+    would order nothing."""
+    item = req.item.strip()
+    unit = req.unit.strip()
+    if not item or not unit:
+        raise HTTPException(status_code=400, detail="Item and unit cannot be blank.")
+    inventory = planning.get_inventory()
+    known = {name.lower(): name for name in inventory}
+    item = known.get(item.lower(), item)
+    if item in inventory:
+        expected = inventory[item]["unit"]
+        if unit.lower() != expected.lower():
+            raise HTTPException(
+                status_code=400,
+                detail=f"{item} is stocked in {expected}, not {unit}. Enter the quantity in {expected}.",
+            )
+        unit = expected
+    planning.set_inventory(item, req.quantity, unit)
+    return {"item": item, "quantity": req.quantity, "unit": unit}
 
 
 class DemoFailRequest(BaseModel):
