@@ -91,7 +91,9 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
       - exceeds_shortage: cumulative quantity for this item this run
         would exceed the computed shortage. Blocks both duplicate orders
         and hallucinated quantities with one check.
-      - failed: vendor was already flagged unavailable upfront.
+      - failed: vendor was already flagged unavailable upfront, the
+        quantity is not a number above 0, or the vendor has no price for
+        the item.
       - needs_approval: single order total >= AUTO_APPROVE_LIMIT_INR.
         The agent cannot self-approve past this.
       - over_budget: this order would push the run's total spend past
@@ -127,14 +129,20 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
                            f"or over-ordering."),
             }
 
+    # Without a price row the order would go through at price 0 and
+    # still raise the vendor's reliability. Items are matched exactly, so
+    # this also catches "Onions" for "onions", which would otherwise skip
+    # the shortage check above.
+    vendors_for_item = memory.get_vendors_for_item(item)
+    price_row = next((v for v in vendors_for_item if v["name"] == vendor_name), None)
+    if price_row is None:
+        return {"status": "failed", "reason": f"{vendor_name} does not sell {item}."}
+    price = price_row["price"]
+    max_available = price_row["max_available"]
+
     if not vendor["is_available"]:
         memory.record_order(vendor_name, item, quantity, 0.0, unit, 0.0, "failed", run_id)
         return {"status": "failed", "reason": f"{vendor_name} is not available right now."}
-
-    vendors_for_item = memory.get_vendors_for_item(item)
-    price_row = next((v for v in vendors_for_item if v["name"] == vendor_name), None)
-    price = price_row["price"] if price_row else 0.0
-    max_available = price_row["max_available"] if price_row else None
 
     fulfillable_qty = quantity if max_available is None else min(quantity, max_available)
     total = round(price * fulfillable_qty, 2)
