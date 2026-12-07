@@ -20,6 +20,8 @@ model to self-police:
     BOTH duplicate re-ordering and hallucinated quantities.
 """
 
+import math
+
 import memory
 
 AUTO_APPROVE_LIMIT_INR = 2000.0
@@ -105,6 +107,14 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
     if not vendor:
         return {"status": "failed", "reason": f"Unknown vendor: {vendor_name}"}
 
+    # A zero, negative or non-finite quantity would be recorded as a
+    # placed order with negative spend, lowering both the run's spend and
+    # the item's cumulative total, so the budget and shortage caps could
+    # later be exceeded. Reject it before anything is recorded.
+    if not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or quantity <= 0:
+        return {"status": "failed",
+                "reason": f"Invalid quantity {quantity!r}: must be a number above 0."}
+
     shortage_qty = memory.get_shortage_quantity(run_id, item)
     if shortage_qty is not None:
         already = memory.get_cumulative_ordered(run_id, item)
@@ -133,7 +143,7 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
         memory.record_order(vendor_name, item, quantity, 0.0, unit, price, "needs_approval", run_id)
         return {
             "status": "needs_approval",
-            "reason": f"Order total \u20b9{total} meets or exceeds the \u20b9{AUTO_APPROVE_LIMIT_INR} auto-approve limit.",
+            "reason": f"Order total ₹{total} meets or exceeds the ₹{AUTO_APPROVE_LIMIT_INR} auto-approve limit.",
             "total": total,
         }
 
@@ -144,9 +154,9 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
             memory.record_order(vendor_name, item, quantity, 0.0, unit, price, "over_budget", run_id)
             return {
                 "status": "over_budget",
-                "reason": (f"This order (\u20b9{total}) would push total spend to "
-                           f"\u20b9{round(spent_so_far + total, 2)}, over the \u20b9{run['budget']} "
-                           f"run budget (\u20b9{round(run['budget'] - spent_so_far, 2)} remaining). "
+                "reason": (f"This order (₹{total}) would push total spend to "
+                           f"₹{round(spent_so_far + total, 2)}, over the ₹{run['budget']} "
+                           f"run budget (₹{round(run['budget'] - spent_so_far, 2)} remaining). "
                            f"Consider a cheaper vendor, a smaller quantity, or skip this item."),
             }
 
@@ -208,7 +218,7 @@ def describe_event(tool_name: str, phase: str, payload: dict) -> str:
             return f"No vendors found for {payload.get('item')}"
         top = vendors[0]
         return (f"Found {len(vendors)} vendor(s) for {payload.get('item')}. "
-                f"Top-scored: {top['name']} (\u20b9{top['price']}/{top['unit']}, "
+                f"Top-scored: {top['name']} (₹{top['price']}/{top['unit']}, "
                 f"reliability {top['reliability_score']}, score {top['score']})")
 
     if tool_name == "check_vendor_availability":
@@ -222,14 +232,14 @@ def describe_event(tool_name: str, phase: str, payload: dict) -> str:
             return "Checking remaining run budget"
         if payload.get("budget") is None:
             return "No run budget set"
-        return f"Budget check: \u20b9{payload.get('spent')} spent of \u20b9{payload.get('budget')}, \u20b9{payload.get('remaining')} remaining"
+        return f"Budget check: ₹{payload.get('spent')} spent of ₹{payload.get('budget')}, ₹{payload.get('remaining')} remaining"
 
     if tool_name == "place_order":
         if phase == "call":
             return f"Placing order: {payload.get('quantity')}{payload.get('unit')} {payload.get('item')} from {payload.get('vendor_name')}"
         status = payload.get("status")
         if status == "placed":
-            return f"Order placed: \u20b9{payload.get('total')} total (vendor reliability {payload.get('reliability_before')} \u2192 {payload.get('reliability_after')})"
+            return f"Order placed: ₹{payload.get('total')} total (vendor reliability {payload.get('reliability_before')} → {payload.get('reliability_after')})"
         if status == "partial":
             return (f"Partial fulfillment: got {payload.get('quantity_fulfilled')}{payload.get('unit')} of "
                     f"{payload.get('quantity_requested')}{payload.get('unit')} requested, "
@@ -239,7 +249,7 @@ def describe_event(tool_name: str, phase: str, payload: dict) -> str:
         if status == "over_budget":
             return f"Order blocked, over budget: {payload.get('reason')}"
         if status == "rejected":
-            return f"Order rejected after acceptance: {payload.get('reason')} (reliability {payload.get('reliability_before')} \u2192 {payload.get('reliability_after')})"
+            return f"Order rejected after acceptance: {payload.get('reason')} (reliability {payload.get('reliability_before')} → {payload.get('reliability_after')})"
         if status == "failed":
             return f"Order failed: {payload.get('reason')}"
         if status == "exceeds_shortage":
