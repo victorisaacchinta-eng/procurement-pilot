@@ -1,0 +1,49 @@
+"""Tests for the order guardrails in tools.place_order, against a fresh
+seeded SQLite database in tmp_path. No LLM or API key is needed.
+
+Run from backend/: python -m pytest tests
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest
+
+import memory
+import seed_data
+import tools
+
+
+@pytest.fixture
+def run_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "DB_PATH", tmp_path / "test.db")
+    memory.init_db()
+    seed_data.seed()
+    rid = memory.start_run("test", budget=5000.0)
+    memory.save_run_shortage(rid, {"onions": {"quantity": 10.0, "unit": "kg"}})
+    return rid
+
+
+@pytest.mark.parametrize("quantity", [-20, 0, float("nan"), float("inf"), "5"])
+def test_bad_quantity_is_not_placed(run_id, quantity):
+    res = tools.place_order("Uppal Vegetable Traders", "onions", quantity, "kg", run_id)
+    assert res["status"] == "failed"
+    assert "quantity" in res["reason"]
+    assert memory.get_spent_so_far(run_id) == 0
+    assert memory.get_cumulative_ordered(run_id, "onions") == 0
+    assert memory.list_orders() == []
+
+
+def test_negative_order_cannot_raise_the_shortage_cap(run_id):
+    tools.place_order("Uppal Vegetable Traders", "onions", -20, "kg", run_id)
+    res = tools.place_order("Uppal Vegetable Traders", "onions", 25, "kg", run_id)
+    assert res["status"] == "exceeds_shortage"
+
+
+def test_valid_order_is_placed(run_id):
+    res = tools.place_order("Uppal Vegetable Traders", "onions", 10, "kg", run_id)
+    assert res["status"] == "placed"
+    assert res["total"] == 320.0
+    assert memory.get_spent_so_far(run_id) == 320.0
