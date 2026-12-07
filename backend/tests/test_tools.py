@@ -47,3 +47,16 @@ def test_valid_order_is_placed(run_id):
     assert res["status"] == "placed"
     assert res["total"] == 320.0
     assert memory.get_spent_so_far(run_id) == 320.0
+
+
+@pytest.mark.parametrize("vendor, item", [
+    ("Sri Lakshmi Grocers", "onions"),
+    ("Uppal Vegetable Traders", "Onions"),
+])
+def test_vendor_without_a_price_for_the_item_is_not_placed(run_id, vendor, item):
+    before = memory.get_vendor_by_name(vendor)["reliability_score"]
+    res = tools.place_order(vendor, item, 5, "kg", run_id)
+    assert res["status"] == "failed"
+    assert res["reason"] == f"{vendor} does not sell {item}."
+    assert memory.get_vendor_by_name(vendor)["reliability_score"] == before
+    assert memory.list_orders() == []
