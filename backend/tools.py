@@ -20,6 +20,8 @@ model to self-police:
     BOTH duplicate re-ordering and hallucinated quantities.
 """
 
+import math
+
 import memory
 
 AUTO_APPROVE_LIMIT_INR = 2000.0
@@ -104,6 +106,14 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
     vendor = memory.get_vendor_by_name(vendor_name)
     if not vendor:
         return {"status": "failed", "reason": f"Unknown vendor: {vendor_name}"}
+
+    # A zero, negative or non-finite quantity would be recorded as a
+    # placed order with negative spend, lowering both the run's spend and
+    # the item's cumulative total, so the budget and shortage caps could
+    # later be exceeded. Reject it before anything is recorded.
+    if not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or quantity <= 0:
+        return {"status": "failed",
+                "reason": f"Invalid quantity {quantity!r}: must be a number above 0."}
 
     shortage_qty = memory.get_shortage_quantity(run_id, item)
     if shortage_qty is not None:
