@@ -81,7 +81,9 @@ class KitchenRunRequest(BaseModel):
     # requirements, which read as "no procurement needed".
     menu: List[str] = Field(min_length=1)
     student_count: int = Field(ge=1, le=10000)
-    budget: float | None = None
+    # place_order checks spent + total > budget, which is always False for
+    # NaN (the cap is silently off) and always True for a negative budget.
+    budget: float | None = Field(None, ge=0, allow_inf_nan=False)
 
 
 @app.post("/kitchen/run-procurement")
