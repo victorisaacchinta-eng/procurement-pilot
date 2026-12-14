@@ -97,3 +97,40 @@ def test_inventory_rejects_blank_item_or_unit(client, stored, item, unit):
     res = client.post("/inventory/set", json={"item": item, "quantity": 1, "unit": unit})
     assert res.status_code == 400
     assert stored == []
+
+
+@pytest.fixture
+def kitchen(monkeypatch):
+    """Stub out inventory and the agent so a valid body reaches the
+    handler without a database or an LLM. Records the agent calls."""
+    calls = []
+    monkeypatch.setattr(planning, "get_inventory", lambda: {})
+
+    def fake_run(objective, budget=None, shortage=None):
+        calls.append({"budget": budget, "shortage": shortage})
+        return {"status": "done"}
+
+    monkeypatch.setattr(main.agent, "run_procurement_cycle", fake_run)
+    return calls
+
+
+@pytest.mark.parametrize("body,field", [
+    ('{"menu": ["plain rice"], "student_count": 0}', "student_count"),
+    ('{"menu": ["plain rice"], "student_count": -50}', "student_count"),
+    ('{"menu": ["plain rice"], "student_count": 10001}', "student_count"),
+    ('{"menu": [], "student_count": 100}', "menu"),
+])
+def test_kitchen_run_rejects_bad_menu_or_head_count(client, kitchen, body, field):
+    res = client.post("/kitchen/run-procurement", content=body,
+                      headers={"Content-Type": "application/json"})
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", field]
+    assert kitchen == []
+
+
+def test_kitchen_run_valid_body_reaches_the_agent(client, kitchen):
+    res = client.post("/kitchen/run-procurement",
+                      json={"menu": ["plain rice"], "student_count": 100, "budget": 5000})
+    assert res.status_code == 200
+    assert kitchen[0]["budget"] == 5000
+    assert kitchen[0]["shortage"]["rice"]["quantity"] == pytest.approx(15.0)

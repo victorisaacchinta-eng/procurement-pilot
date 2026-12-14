@@ -77,8 +77,10 @@ def run_agent(req: RunRequest):
 
 
 class KitchenRunRequest(BaseModel):
-    menu: List[str]
-    student_count: int
+    # An empty menu or a non-positive head count gives zero or negative
+    # requirements, which read as "no procurement needed".
+    menu: List[str] = Field(min_length=1)
+    student_count: int = Field(ge=1, le=10000)
     budget: float | None = None
 
 
