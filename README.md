@@ -8,11 +8,6 @@ budget, and recovering on its own when a vendor fails.**
 organized by VetriaAI in partnership with Sreenidhi Institute of Science
 and Technology (SNIST), Hyderabad. Built for Track 1, The Agent Hub.
 
-> **This is version 1.** After LaunchPad X, Procurement Pilot was rebuilt for government procurement:
-> registry-verified bid compliance for GeM, with 15 checks across 10 registries and a named officer's
-> sign-off. That version, built for the Smart India Hackathon 2026, lives at
-> [procurement-pilot-sih](https://github.com/victorisaacchinta-eng/procurement-pilot-sih).
-
 ---
 
 ## The problem
