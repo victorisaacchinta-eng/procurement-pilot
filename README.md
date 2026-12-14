@@ -87,6 +87,14 @@ npm run dev
 ```
 Visit `http://localhost:3000`. Full API contract at `http://localhost:8000/docs`.
 
+Tests (backend; no API key needed, the order tests use a temporary SQLite file):
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python3 -m pytest tests
+```
+
 ## The pitch materials
 
 - [`speaking_script.md`](./speaking_script.md): the spoken jury pitch
