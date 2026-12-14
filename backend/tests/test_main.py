@@ -134,3 +134,21 @@ def test_kitchen_run_valid_body_reaches_the_agent(client, kitchen):
     assert res.status_code == 200
     assert kitchen[0]["budget"] == 5000
     assert kitchen[0]["shortage"]["rice"]["quantity"] == pytest.approx(15.0)
+
+
+@pytest.mark.parametrize("budget", ["NaN", "Infinity", "-1"])
+def test_kitchen_run_rejects_negative_or_non_finite_budget(client, kitchen, budget):
+    body = '{"menu": ["plain rice"], "student_count": 100, "budget": %s}' % budget
+    res = client.post("/kitchen/run-procurement", content=body,
+                      headers={"Content-Type": "application/json"})
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", "budget"]
+    assert kitchen == []
+
+
+def test_kitchen_run_without_budget_uses_the_default(client, kitchen, monkeypatch):
+    monkeypatch.setattr(planning, "estimate_default_budget", lambda shortage: 1234.5)
+    res = client.post("/kitchen/run-procurement",
+                      json={"menu": ["plain rice"], "student_count": 100})
+    assert res.status_code == 200
+    assert kitchen[0]["budget"] == 1234.5
