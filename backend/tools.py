@@ -218,6 +218,9 @@ def describe_event(tool_name: str, phase: str, payload: dict) -> str:
     the frontend event timeline. Judges need evidence of actions and
     decisions, not a raw JSON dump or exposed chain-of-thought.
     """
+    if phase == "result" and "error" in payload:
+        return f"{tool_name} error: {payload['error']}"
+
     if tool_name == "check_vendor_prices":
         if phase == "call":
             return f"Checking vendor prices for {payload.get('item')}"
@@ -330,8 +333,22 @@ TOOL_DEFINITIONS = [
 ]
 
 
+_REQUIRED_ARGS = {
+    d["function"]["name"]: d["function"]["parameters"].get("required", [])
+    for d in TOOL_DEFINITIONS
+}
+
+
 def execute_tool(name: str, tool_input: dict, run_id: int):
     """Dispatch a tool_use request from Claude to the real Python function."""
+    # The model can send arguments that are not an object or that leave out
+    # a required field. Report that back as a tool error it can correct,
+    # instead of a KeyError or TypeError that ends the whole run.
+    if not isinstance(tool_input, dict):
+        return {"error": f"Arguments for {name} must be a JSON object"}
+    missing = [k for k in _REQUIRED_ARGS.get(name, []) if k not in tool_input]
+    if missing:
+        return {"error": f"Missing argument(s) for {name}: {', '.join(missing)}"}
     if name == "check_vendor_prices":
         return check_vendor_prices(tool_input["item"])
     if name == "check_vendor_availability":
