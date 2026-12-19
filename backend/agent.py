@@ -150,6 +150,18 @@ def run_procurement_cycle(objective: str, budget: float = None, shortage: dict =
     if shortage:
         memory.save_run_shortage(run_id, shortage)
 
+    # Any failure past this point (a Groq API error, malformed tool
+    # arguments, a tool raising) would otherwise leave the run marked
+    # "running" for good and reach the API as a bare 500. Mark it failed
+    # and raise RuntimeError, which main.py turns into a 500 with a reason.
+    try:
+        return _run_loop(client, run_id, objective, budget, max_turns)
+    except Exception as e:
+        memory.finish_run(run_id, "failed")
+        raise RuntimeError(f"Agent run {run_id} failed: {type(e).__name__}: {e}") from e
+
+
+def _run_loop(client, run_id: int, objective: str, budget, max_turns: int) -> dict:
     step_number = 0
     full_objective = objective
     if budget is not None:
@@ -220,3 +232,4 @@ def run_procurement_cycle(objective: str, budget: float = None, shortage: dict =
         "summary": final_summary or "Agent hit max_turns without a final decision. Check the trace.",
         "trace": memory.get_trace(run_id),
     }
+
