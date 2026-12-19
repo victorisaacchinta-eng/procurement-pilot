@@ -60,3 +60,17 @@ def test_vendor_without_a_price_for_the_item_is_not_placed(run_id, vendor, item)
     assert res["reason"] == f"{vendor} does not sell {item}."
     assert memory.get_vendor_by_name(vendor)["reliability_score"] == before
     assert memory.list_orders() == []
+
+
+@pytest.mark.parametrize("name, tool_input, expected", [
+    ("place_order", {"vendor_name": "Uppal Vegetable Traders", "item": "onions", "unit": "kg"},
+     "Missing argument(s) for place_order: quantity"),
+    ("check_vendor_prices", {}, "Missing argument(s) for check_vendor_prices: item"),
+    ("check_vendor_availability", ["Uppal Vegetable Traders"],
+     "Arguments for check_vendor_availability must be a JSON object"),
+])
+def test_bad_tool_arguments_come_back_as_a_tool_error(run_id, name, tool_input, expected):
+    res = tools.execute_tool(name, tool_input, run_id)
+    assert res == {"error": expected}
+    assert tools.describe_event(name, "result", res) == f"{name} error: {expected}"
+    assert memory.list_orders() == []
