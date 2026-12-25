@@ -84,3 +84,18 @@ def test_reply_cut_off_at_token_limit_is_incomplete(fake_groq, reply):
     result = agent.run_procurement_cycle("Procure: onions")
     assert "cut off at the token limit" in result["summary"]
     assert _run_statuses() == ["incomplete"]
+
+
+def test_empty_final_reply_is_not_blamed_on_max_turns(fake_groq):
+    fake_groq.append(_reply(content="  "))
+    result = agent.run_procurement_cycle("Procure: onions")
+    assert result["summary"] == "Agent stopped without writing a final summary. Check the trace."
+    assert result["trace"][-1]["content"]["event"] == "Agent stopped without a final summary"
+    assert _run_statuses() == ["incomplete"]
+
+
+def test_running_out_of_turns_is_reported_as_max_turns(fake_groq):
+    fake_groq.append(_reply(tool_calls=[_tool_call("check_vendor_prices", '{"item": "onion"}')]))
+    result = agent.run_procurement_cycle("Procure: onions", max_turns=1)
+    assert "max_turns" in result["summary"]
+    assert _run_statuses() == ["incomplete"]

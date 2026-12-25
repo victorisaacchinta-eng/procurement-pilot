@@ -215,9 +215,13 @@ def _run_loop(client, run_id: int, objective: str, budget, max_turns: int) -> di
 
         if finish_reason != "tool_calls" or not message.tool_calls:
             final_summary = (message.content or "").strip()
+            event = "Agent finished: final summary below"
+            if not final_summary:
+                stop_reason = "Agent stopped without writing a final summary. Check the trace."
+                event = "Agent stopped without a final summary"
             step_number += 1
             memory.log_trace_step(run_id, step_number, "decision", {
-                "summary": final_summary, "event": "Agent finished: final summary below",
+                "summary": final_summary or stop_reason, "event": event,
             })
             break
 
