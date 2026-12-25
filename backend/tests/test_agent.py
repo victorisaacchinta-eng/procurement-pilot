@@ -17,8 +17,8 @@ import memory
 import seed_data
 
 
-def _reply(content=None, tool_calls=None):
-    finish = "tool_calls" if tool_calls else "stop"
+def _reply(content=None, tool_calls=None, finish=None):
+    finish = finish or ("tool_calls" if tool_calls else "stop")
     message = SimpleNamespace(content=content, tool_calls=tool_calls)
     return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish)])
 
@@ -72,3 +72,15 @@ def test_malformed_tool_arguments_mark_run_failed(fake_groq):
     with pytest.raises(RuntimeError, match="JSONDecodeError"):
         agent.run_procurement_cycle("Procure: onions")
     assert _run_statuses() == ["failed"]
+
+
+@pytest.mark.parametrize("reply", [
+    _reply(content="Bought 5 kg onions from", finish="length"),
+    _reply(finish="length"),
+    _reply(tool_calls=[_tool_call("place_order", '{"vendor_name": "Sri')], finish="length"),
+])
+def test_reply_cut_off_at_token_limit_is_incomplete(fake_groq, reply):
+    fake_groq.append(reply)
+    result = agent.run_procurement_cycle("Procure: onions")
+    assert "cut off at the token limit" in result["summary"]
+    assert _run_statuses() == ["incomplete"]

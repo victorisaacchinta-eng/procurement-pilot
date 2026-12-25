@@ -173,6 +173,7 @@ def _run_loop(client, run_id: int, objective: str, budget, max_turns: int) -> di
     ]
 
     final_summary = None
+    stop_reason = "Agent hit max_turns without a final decision. Check the trace."
 
     for turn in range(max_turns):
         response = client.chat.completions.create(
@@ -186,6 +187,18 @@ def _run_loop(client, run_id: int, objective: str, budget, max_turns: int) -> di
 
         message = response.choices[0].message
         finish_reason = response.choices[0].finish_reason
+
+        if finish_reason == "length":
+            # Cut off at max_completion_tokens: the text is partial and any
+            # tool arguments may be broken JSON, so neither can be used.
+            stop_reason = ("The model's reply was cut off at the token limit, so this run did "
+                           "not finish. Check the trace for any orders already placed.")
+            step_number += 1
+            memory.log_trace_step(run_id, step_number, "decision", {
+                "summary": stop_reason, "partial_reply": message.content or "",
+                "event": "Agent stopped: reply cut off at the token limit",
+            })
+            break
 
         for step_type, payload, event in _message_to_trace_steps(message):
             step_number += 1
@@ -229,6 +242,6 @@ def _run_loop(client, run_id: int, objective: str, budget, max_turns: int) -> di
         "objective": objective,
         "budget": budget,
         "spent": round(memory.get_spent_so_far(run_id), 2) if budget is not None else None,
-        "summary": final_summary or "Agent hit max_turns without a final decision. Check the trace.",
+        "summary": final_summary or stop_reason,
         "trace": memory.get_trace(run_id),
     }
