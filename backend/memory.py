@@ -214,7 +214,7 @@ def adjust_reliability(vendor_name: str, delta: float) -> tuple:
     with get_conn() as conn:
         conn.execute(
             """UPDATE vendors SET reliability_score =
-               MAX(0.0, MIN(1.0, reliability_score + ?)) WHERE name = ?""",
+               ROUND(MAX(0.0, MIN(1.0, reliability_score + ?)), 4) WHERE name = ?""",
             (delta, vendor_name),
         )
     after = get_vendor_by_name(vendor_name)["reliability_score"]
