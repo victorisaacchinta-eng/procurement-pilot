@@ -49,6 +49,20 @@ def test_valid_order_is_placed(run_id):
     assert memory.get_spent_so_far(run_id) == 320.0
 
 
+@pytest.mark.parametrize("start, delta, expected", [
+    (0.8, 0.02, 0.82),
+    (0.95, -0.05, 0.9),
+    (0.99, 0.02, 1.0),
+    (0.03, -0.05, 0.0),
+])
+def test_reliability_is_stored_without_float_noise(run_id, start, delta, expected):
+    name = "Uppal Vegetable Traders"
+    with memory.get_conn() as conn:
+        conn.execute("UPDATE vendors SET reliability_score = ? WHERE name = ?", (start, name))
+    assert memory.adjust_reliability(name, delta) == (start, expected)
+    assert memory.get_vendor_by_name(name)["reliability_score"] == expected
+
+
 @pytest.mark.parametrize("vendor, item", [
     ("Sri Lakshmi Grocers", "onions"),
     ("Uppal Vegetable Traders", "Onions"),
