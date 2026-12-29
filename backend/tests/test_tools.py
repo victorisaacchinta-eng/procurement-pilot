@@ -102,6 +102,19 @@ def test_vendor_without_a_price_for_the_item_is_not_placed(run_id, vendor, item)
     assert memory.list_orders() == []
 
 
+def test_item_not_on_the_shortage_list_is_not_placed(run_id):
+    res = tools.place_order("Sri Lakshmi Grocers", "rice", 30, "kg", run_id)
+    assert res["status"] == "failed"
+    assert "shortage list" in res["reason"]
+    assert memory.list_orders() == []
+
+
+def test_run_without_a_shortage_list_can_order_any_item(run_id):
+    adhoc = memory.start_run("ad-hoc")
+    res = tools.place_order("Sri Lakshmi Grocers", "rice", 30, "kg", adhoc)
+    assert res["status"] == "placed"
+
+
 @pytest.mark.parametrize("name, tool_input, expected", [
     ("place_order", {"vendor_name": "Uppal Vegetable Traders", "item": "onions", "unit": "kg"},
      "Missing argument(s) for place_order: quantity"),

@@ -237,15 +237,25 @@ def save_run_shortage(run_id: int, shortage: dict):
 
 
 def get_shortage_quantity(run_id: int, item: str):
-    """Returns None if this run has no tracked shortage for this item
-    (e.g. an ad-hoc /agent/run test), meaning the guardrail is skipped
-    rather than incorrectly blocking a legitimate manual test."""
+    """Returns None if this run has no tracked shortage for this item.
+    place_order then refuses the item if the run has a shortage list, and
+    skips this check for an ad-hoc /agent/run test, which has none."""
     with get_conn() as conn:
         row = conn.execute(
             "SELECT quantity FROM run_shortage WHERE run_id = ? AND item = ?",
             (run_id, item),
         ).fetchone()
         return row["quantity"] if row else None
+
+
+def has_shortage_list(run_id: int) -> bool:
+    """Whether a shortage list was saved for this run. An ad-hoc
+    /agent/run has none, so it has nothing to check items against."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM run_shortage WHERE run_id = ? LIMIT 1", (run_id,)
+        ).fetchone()
+        return row is not None
 
 
 def get_cumulative_ordered(run_id: int, item: str) -> float:
