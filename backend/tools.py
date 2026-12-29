@@ -8,7 +8,9 @@ independently testable without needing an API key.
 
 Guardrail design, all enforced HERE in backend code, never left to the
 model to self-police:
-  - AUTO_APPROVE_LIMIT_INR: a single order at/above this needs a human.
+  - AUTO_APPROVE_LIMIT_INR: once one item's spend in a run would reach
+    this, a human has to approve. Counted per item, not per order, so a
+    large order cannot be split into small ones to avoid approval.
   - Run-level budget: enforced in place_order against agent_runs.budget,
     computed from actual spend, not trusted from model arithmetic.
   - Vendor capacity: a vendor can only fulfill up to its known stock cap
@@ -94,8 +96,9 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
       - failed: vendor was already flagged unavailable upfront, the
         quantity is not a number above 0, or the vendor has no price for
         the item.
-      - needs_approval: single order total >= AUTO_APPROVE_LIMIT_INR.
-        The agent cannot self-approve past this.
+      - needs_approval: this order plus what the run already spent on
+        the item is >= AUTO_APPROVE_LIMIT_INR. The agent cannot
+        self-approve past this.
       - over_budget: this order would push the run's total spend past
         its budget. Also non-negotiable, not advisory.
       - rejected: vendor looked available but the order itself was
@@ -147,11 +150,15 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
     fulfillable_qty = quantity if max_available is None else min(quantity, max_available)
     total = round(price * fulfillable_qty, 2)
 
-    if total >= AUTO_APPROVE_LIMIT_INR:
+    item_spent = memory.get_spent_so_far(run_id, item)
+    item_total = round(item_spent + total, 2)
+    if item_total >= AUTO_APPROVE_LIMIT_INR:
         memory.record_order(vendor_name, item, quantity, 0.0, unit, price, "needs_approval", run_id)
         return {
             "status": "needs_approval",
-            "reason": f"Order total \u20b9{total} meets or exceeds the \u20b9{AUTO_APPROVE_LIMIT_INR} auto-approve limit.",
+            "reason": (f"This order (\u20b9{total}) would bring the run's spend on {item} to "
+                       f"\u20b9{item_total}, which meets or exceeds the "
+                       f"\u20b9{AUTO_APPROVE_LIMIT_INR} auto-approve limit."),
             "total": total,
         }
 
