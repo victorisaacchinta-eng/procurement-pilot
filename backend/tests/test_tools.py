@@ -49,6 +49,32 @@ def test_valid_order_is_placed(run_id):
     assert memory.get_spent_so_far(run_id) == 320.0
 
 
+def test_splitting_an_order_does_not_avoid_approval(run_id):
+    memory.save_run_shortage(run_id, {"LPG cylinder": {"quantity": 4.0, "unit": "cylinder"}})
+    order = ("Sri Balaji Gas Suppliers", "LPG cylinder", 1, "cylinder", run_id)
+    assert tools.place_order(*order)["status"] == "placed"
+
+    res = tools.place_order(*order)
+    assert res["status"] == "needs_approval"
+    assert res["total"] == 1080.0
+    assert "2160.0" in res["reason"]
+    # Another vendor for the same item counts towards the same limit.
+    res = tools.place_order("Telangana Gas Agency", *order[1:])
+    assert res["status"] == "needs_approval"
+    assert memory.get_spent_so_far(run_id) == 1080.0
+
+
+def test_approval_limit_is_counted_per_item(run_id):
+    memory.save_run_shortage(run_id, {
+        "LPG cylinder": {"quantity": 1.0, "unit": "cylinder"},
+        "rice": {"quantity": 20.0, "unit": "kg"},
+    })
+    gas = tools.place_order("Sri Balaji Gas Suppliers", "LPG cylinder", 1, "cylinder", run_id)
+    rice = tools.place_order("Balaji Wholesale Traders", "rice", 20, "kg", run_id)
+    assert gas["status"] == rice["status"] == "placed"
+    assert memory.get_spent_so_far(run_id) == 2100.0
+
+
 @pytest.mark.parametrize("start, delta, expected", [
     (0.8, 0.02, 0.82),
     (0.95, -0.05, 0.9),

@@ -261,12 +261,14 @@ def get_cumulative_ordered(run_id: int, item: str) -> float:
         return row["total"]
 
 
-def get_spent_so_far(run_id: int) -> float:
+def get_spent_so_far(run_id: int, item: str = None) -> float:
+    """Total recorded spend for this run, or for one item in it."""
     with get_conn() as conn:
         row = conn.execute(
             """SELECT COALESCE(SUM(total_spent), 0) as total FROM orders
-               WHERE run_id = ? AND status IN ('placed', 'partial')""",
-            (run_id,),
+               WHERE run_id = ? AND (? IS NULL OR item = ?)
+               AND status IN ('placed', 'partial')""",
+            (run_id, item, item),
         ).fetchone()
         return row["total"]
 
