@@ -52,7 +52,7 @@ Full numbers and methodology in [`resolved_cons_and_cracks.md`](./resolved_cons_
 | **Planning** | Menu → ingredient requirement → shortage, pure deterministic math, zero AI calls | `backend/planning.py` |
 | **Agent core** | The reasoning loop: decides what to check and when, never touches arithmetic | `backend/agent.py` (Groq, `openai/gpt-oss-120b`) |
 | **Tools** | Four real actions the agent can take: check price, check availability, check budget, place order | `backend/tools.py` |
-| **Guardrails** | Budget caps, a ₹2,000 approval threshold, and a shortage ceiling, all enforced in backend code, not by asking the model nicely | `backend/tools.py` |
+| **Guardrails** | Budget caps, a ₹2,000 approval threshold per item per run, and a shortage ceiling, all enforced in backend code, not by asking the model nicely | `backend/tools.py` |
 | **Memory** | Vendor reliability and price history, persists and updates after every order | `backend/memory.py` (SQLite) |
 | **Dashboard** | Five pages: live reasoning view, vendors, orders, inventory, and one-click demo controls | `frontend/` (Next.js) |
 

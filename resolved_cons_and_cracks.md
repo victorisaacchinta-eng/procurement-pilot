@@ -117,7 +117,8 @@ questions directly:
 ### 1.6 "Autonomous" claimed before the boundary is defined
 **Status: ✅ RESOLVED (code).** Four guardrails now exist, all enforced
 in backend code, none of them advisory text the model could ignore:
-1. **Per-order cap** (₹2000): returns `needs_approval`, agent cannot
+1. **Approval cap** (₹2000 per item per run, so a big order can't be
+   split into small ones): returns `needs_approval`, agent cannot
    override.
 2. **Run-level budget**: returns `over_budget`, checked against actual
    recorded spend, not model arithmetic.
@@ -438,7 +439,7 @@ Direct, short answers for the 25 questions the review anticipated. Where we don'
 1. **Why does this require an LLM rather than ordinary automation?** → See section 1.1: budget spans multiple items with information discovered mid-run, not precomputable.
 2. **What exactly does the agent decide that a rule engine can't?** → Trade-offs under a shared budget across items whose costs aren't known until queried.
 3. **What happens if the AI makes a bad purchasing decision?** → Backend guardrails (1.6) block the worst outcomes before they execute; anything under those limits is a real decision that can be audited via the trace.
-4. **Can the AI spend money without human approval?** → Only below the per-order and run-budget limits, both enforced in code.
+4. **Can the AI spend money without human approval?** → Only below the per-item approval limit and the run budget, both enforced in code.
 5. **Are your vendors real?** → No, simulated for demo reliability, stated upfront (1.4).
 6. **Are these real prices?** → No, realistic but synthetic (7.2).
 7. **How do you know the problem is actually widespread?** → We don't have quantitative validation yet (3.1), honestly.
