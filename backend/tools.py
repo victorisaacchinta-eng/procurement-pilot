@@ -94,8 +94,8 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
         would exceed the computed shortage. Blocks both duplicate orders
         and hallucinated quantities with one check.
       - failed: vendor was already flagged unavailable upfront, the
-        quantity is not a number above 0, or the vendor has no price for
-        the item.
+        quantity is not a number above 0, the vendor has no price for
+        the item, or the item is not on the run's shortage list.
       - needs_approval: this order plus what the run already spent on
         the item is >= AUTO_APPROVE_LIMIT_INR. The agent cannot
         self-approve past this.
@@ -140,6 +140,13 @@ def place_order(vendor_name: str, item: str, quantity: float, unit: str, run_id:
     price_row = next((v for v in vendors_for_item if v["name"] == vendor_name), None)
     if price_row is None:
         return {"status": "failed", "reason": f"{vendor_name} does not sell {item}."}
+
+    # An item with no shortage row has no quantity ceiling, so in a run
+    # that has a shortage list it must be refused, not waved through.
+    if shortage_qty is None and memory.has_shortage_list(run_id):
+        return {"status": "failed",
+                "reason": f"{item} is not on this run's shortage list, so it cannot be ordered."}
+
     price = price_row["price"]
     max_available = price_row["max_available"]
 
